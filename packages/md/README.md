@@ -12,7 +12,7 @@ npm i @robino/md
 An extended [markdown-it](https://github.com/markdown-it/markdown-it) instance with the following features.
 
 - [`process`](#process) markdown with `headings` and `frontmatter` using a [Standard Schema](https://standardschema.dev/#what-schema-libraries-implement-the-spec) validator
-- Syntax highlighting with [shiki](https://shiki.style/) using the [CSS variables](https://shiki.style/guide/theme-colors#css-variables-theme) theme to style
+- Optional syntax [highlighting](#highlighting) with [shiki](https://shiki.style/) using the [CSS variables](https://shiki.style/guide/theme-colors#css-variables-theme) theme to style
 - Adds `<div style="overflow-x: auto;">...</div>` around each table element to prevent overflow
 - Adds anchors and id attributes to headings
 - [`stream`](#stream) and `generate` functions to render and highlight a stream or iterable of markdown
@@ -23,20 +23,36 @@ An extended [markdown-it](https://github.com/markdown-it/markdown-it) instance w
 
 ```ts
 import { Processor } from "@robino/md";
-import langJs from "@shikijs/langs/js";
 
 const processor = new Processor({
 	markdownIt: {
 		// markdown-it options
 	},
-	highlighter: {
-		// shiki langs
-		langs: [langJs],
-	},
 });
 
 processor.use(SomeOtherPlugin); // use other plugins
 ```
+
+### highlighting
+
+To highlight fenced code blocks, create a highlighter with `@robino/md/highlight` and pass it to the processor.
+
+```ts
+import { Processor } from "@robino/md";
+import { highlighter } from "@robino/md/highlight";
+import langJs from "@shikijs/langs/js";
+
+const processor = new Processor({
+	highlighter: highlighter({
+		// shiki langs
+		langs: [langJs],
+		// optional aliases
+		langAlias: { es: "js" },
+	}),
+});
+```
+
+Shiki is only loaded when `@robino/md/highlight` is imported, so a processor without highlighting starts faster, uses less memory, and lets bundlers leave Shiki out.
 
 ### process
 
@@ -156,6 +172,7 @@ Add the plugin to your `vite.config` to render markdown at build time.
 // vite.config.ts
 import { FrontmatterSchema } from "./src/lib/schema";
 import { md } from "@robino/md";
+import { highlighter } from "@robino/md/highlight";
 import langJs from "@shikijs/langs/js";
 import { defineConfig } from "vite";
 
@@ -165,10 +182,10 @@ export default defineConfig({
 			markdownIt: {
 				// markdown-it options
 			},
-			highlighter: {
+			highlighter: highlighter({
 				// shiki langs
 				langs: [langJs],
-			},
+			}),
 			FrontmatterSchema,
 		}),
 	],

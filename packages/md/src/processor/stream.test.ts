@@ -1,3 +1,4 @@
+import { highlighter } from "../highlight/index.js";
 import { Processor } from "./index.js";
 import langHtml from "@shikijs/langs/html";
 import langLua from "@shikijs/langs/lua";
@@ -6,10 +7,10 @@ import { expect, test } from "vitest";
 
 const plain = new Processor();
 const highlighted = new Processor({
-	highlighter: {
+	highlighter: highlighter({
 		langs: [langTsx, langHtml, langLua],
 		langAlias: { ts: "tsx" },
-	},
+	}),
 });
 
 function split(source: string, size: number) {

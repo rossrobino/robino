@@ -14,6 +14,17 @@
 	"type": "module",
 	"types": "./dist/index.d.ts",
 	"main": "./dist/index.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./highlight": {
+			"types": "./dist/highlight/index.d.ts",
+			"default": "./dist/highlight/index.js"
+		},
+		"./package.json": "./package.json"
+	},
 	"files": [
 		"dist",
 		"src",
@@ -25,19 +36,19 @@
 		"build": "tsc -p tsconfig.build.json"
 	},
 	"dependencies": {
-		"@shikijs/core": "^4.5.0",
-		"@shikijs/engine-javascript": "^4.5.0",
-		"@shikijs/langs": "^4.5.0",
-		"@shikijs/markdown-it": "^4.5.0",
-		"@shikijs/transformers": "^4.5.0",
+		"@shikijs/core": "^4.6.0",
+		"@shikijs/engine-javascript": "^4.6.0",
+		"@shikijs/langs": "^4.6.0",
+		"@shikijs/markdown-it": "^4.6.0",
+		"@shikijs/transformers": "^4.6.0",
 		"@standard-schema/spec": "^1.1.0",
-		"js-yaml": "^5.4.3",
-		"markdown-it": "^15.0.2"
+		"js-yaml": "^5.5.0",
+		"markdown-it": "^15.0.3"
 	},
 	"devDependencies": {
 		"@robino/tsconfig": "*",
-		"@types/node": "^26.6.5",
-		"vite": "^8.3.4",
+		"@types/node": "^26.6.11",
+		"vite": "^8.4.1",
 		"zod": "^4.6.7"
 	},
 	"peerDependencies": {

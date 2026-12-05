@@ -1,3 +1,4 @@
+import { highlighter } from "../highlight/index.js";
 import { Processor } from "./index.js";
 import langHtml from "@shikijs/langs/html";
 import langLua from "@shikijs/langs/lua";
@@ -7,10 +8,10 @@ import { expect, test } from "vitest";
 import { z } from "zod";
 
 const processor = new Processor({
-	highlighter: {
+	highlighter: highlighter({
 		langs: [langHtml, langMd, langTsx, langLua],
 		langAlias: { ts: "tsx" },
-	},
+	}),
 });
 
 const frontmatterSchema = z
@@ -528,4 +529,12 @@ test("check Lua language support", async () => {
 	// Verify that the Lua code block was properly highlighted in the output HTML
 	expect(html).toContain('<pre class="shiki');
 	expect(html).toContain('<code class="language-lua">');
+});
+
+test("highlighter option rejects a plain options object", () => {
+	expect(
+		() =>
+			// @ts-expect-error old `{ langs }` form
+			new Processor({ highlighter: { langs: [langTsx] } }),
+	).toThrow("@robino/md/highlight");
 });

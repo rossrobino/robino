@@ -1,9 +1,4 @@
-import {
-	type GrammarState,
-	type HighlighterCore,
-	hastToHtml,
-} from "@shikijs/core";
-import { transformerMetaHighlight } from "@shikijs/transformers";
+import type { Highlighter } from "./index.js";
 import MarkdownIt, {
 	type Env,
 	type MarkdownIt as Markdown,
@@ -45,7 +40,7 @@ export function snapshot(md: Markdown) {
 /** Per-response state shared by the iterable and Web Stream APIs. */
 export class Stream {
 	#md: Markdown;
-	#highlighter: HighlighterCore | undefined;
+	#highlighter: Highlighter | undefined;
 	#compatible: boolean;
 	#partial: string[] = [];
 	#lines: string[] = [];
@@ -61,7 +56,9 @@ export class Stream {
 				token: Token;
 				indent: number;
 				count: number;
-				state?: GrammarState | undefined;
+				lang: string;
+				meta: string;
+				state?: unknown;
 		  }
 		| undefined;
 	#table:
@@ -75,11 +72,7 @@ export class Stream {
 		| undefined;
 
 	/** Creates an isolated renderer for one response. */
-	constructor(
-		md: Markdown,
-		compatible: boolean,
-		highlighter?: HighlighterCore,
-	) {
+	constructor(md: Markdown, compatible: boolean, highlighter?: Highlighter) {
 		this.#md = md;
 		this.#compatible = compatible;
 		this.#highlighter = highlighter;
@@ -228,10 +221,16 @@ export class Stream {
 		} else if (token.type === "fence") {
 			const [opener = "", ...lines] = this.#lines;
 			token.content = "";
+			const info = this.#md.utils
+				.unescapeAll(token.info)
+				.trim()
+				.split(/(\s+)/g);
 			this.#fence = {
 				token,
 				indent: opener.length - opener.trimStart().length,
 				count: 0,
+				lang: info[0] ?? "",
+				meta: info.slice(2).join(""),
 			};
 			this.#reset();
 			for (const line of lines) this.#line(line);
@@ -302,42 +301,15 @@ export class Stream {
 			return;
 		}
 
-		const info = this.#md.utils
-			.unescapeAll(fence.token.info)
-			.trim()
-			.split(/(\s+)/g);
-		const lang = this.#highlighter
-			.getLoadedLanguages()
-			.includes(info[0] || "md")
-			? info[0] || "md"
-			: "md";
-		const highlight = transformerMetaHighlight();
-		const hast = this.#highlighter.codeToHast(
-			line.endsWith("\n") ? line.slice(0, -1) : line,
-			{
-				lang,
-				theme: "css-variables",
-				...(fence.state ? { grammarState: fence.state } : {}),
-				meta: { __raw: info.slice(2).join("") },
-				transformers: [
-					{
-						line(node) {
-							return highlight.line?.call(this, node, fence.count);
-						},
-					},
-				],
-			},
-		);
-		fence.state = this.#highlighter.getLastGrammarState(hast);
-		const pre = hast.children[0];
-		if (pre?.type !== "element")
-			throw new Error("Expected a Shiki pre element");
-		const code = pre.children[0];
-		if (code?.type !== "element")
-			throw new Error("Expected a Shiki code element");
-		this.#output.push(
-			(fence.count > 1 ? "\n" : "") + hastToHtml(code.children),
-		);
+		const { html, state } = this.#highlighter.line({
+			code: line.endsWith("\n") ? line.slice(0, -1) : line,
+			lang: fence.lang,
+			meta: fence.meta,
+			number: fence.count,
+			state: fence.state,
+		});
+		fence.state = state;
+		this.#output.push((fence.count > 1 ? "\n" : "") + html);
 	}
 
 	#row(line: string) {

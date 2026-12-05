@@ -1,18 +1,7 @@
 import * as anchor from "./plugin/anchor.js";
 import * as table from "./plugin/table-overflow.js";
 import { Stream, snapshot } from "./stream.js";
-import {
-	type HighlighterCore,
-	type HighlighterCoreOptions,
-	createCssVariablesTheme,
-	createHighlighterCoreSync,
-} from "@shikijs/core";
-import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
-import langMd from "@shikijs/langs/md";
-import { fromHighlighter } from "@shikijs/markdown-it";
-import { transformerMetaHighlight } from "@shikijs/transformers";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { load } from "js-yaml";
 import MarkdownIt, {
 	type MarkdownIt as Markdown,
 	type MarkdownItOptions,
@@ -46,6 +35,38 @@ export interface Result<T extends StandardSchemaV1 = StandardSchemaV1> {
 	frontmatter: StandardSchemaV1.InferOutput<T>;
 }
 
+/**
+ * Syntax highlighter used by the `Processor`.
+ * Create one with `highlighter` from `@robino/md/highlight`.
+ */
+export interface Highlighter {
+	/** markdown-it plugin that highlights fenced code blocks. */
+	plugin: (md: Markdown) => void;
+
+	/**
+	 * Highlights one line of a fenced code block while streaming.
+	 *
+	 * @param options the line to highlight
+	 * @returns the line's HTML, and the grammar state to pass to the next line
+	 */
+	line(options: {
+		/** Line content, without the line ending. */
+		code: string;
+
+		/** Language from the fence's info string, empty if there is none. */
+		lang: string;
+
+		/** Remainder of the info string after the language. */
+		meta: string;
+
+		/** 1-based line number within the code block. */
+		number: number;
+
+		/** State returned for the previous line, `undefined` for the first. */
+		state: unknown;
+	}): { html: string; state: unknown };
+}
+
 /** Processor options */
 export interface Options {
 	/**
@@ -66,18 +87,19 @@ export interface Options {
 	/** Set to `false` to disable heading anchors. */
 	anchor?: boolean;
 
-	/** Shiki highlighter options. */
-	highlighter?: {
-		/** Custom shiki grammars to load */
-		langs: HighlighterCoreOptions<true>["langs"];
-
-		/**
-		 * Define custom aliases used
-		 *
-		 * @default undefined
-		 */
-		langAlias?: HighlighterCoreOptions<true>["langAlias"];
-	};
+	/**
+	 * Syntax highlighter, created with `highlighter` from `@robino/md/highlight`.
+	 *
+	 * @example
+	 *
+	 * ```ts
+	 * import { highlighter } from "@robino/md/highlight";
+	 * import langJs from "@shikijs/langs/js";
+	 *
+	 * new Processor({ highlighter: highlighter({ langs: [langJs] }) });
+	 * ```
+	 */
+	highlighter?: Highlighter;
 
 	/** Plugins to apply. */
 	plugins?: ((md: Markdown) => void)[];
@@ -88,7 +110,7 @@ export interface Options {
  * streaming-safe HTML rendering.
  */
 export class Processor extends MarkdownIt {
-	#highlighter?: HighlighterCore;
+	#highlighter?: Highlighter;
 	#compatible: () => boolean;
 
 	/** Matches fenced code blocks while extracting headings. */
@@ -118,23 +140,17 @@ export class Processor extends MarkdownIt {
 
 		if (options.anchor) plugins.push(anchor.plugin);
 
-		if (options.highlighter?.langs) {
-			this.#highlighter = createHighlighterCoreSync({
-				themes: [createCssVariablesTheme()],
-				langs: [langMd, ...options.highlighter.langs],
-				engine: createJavaScriptRegexEngine(),
-				...(options.highlighter.langAlias == null
-					? {}
-					: { langAlias: options.highlighter.langAlias }),
-			});
-			plugins.push(
-				fromHighlighter(this.#highlighter, {
-					theme: "css-variables",
-					transformers: [transformerMetaHighlight()],
-					defaultLanguage: "md",
-					fallbackLanguage: "md",
-				}),
-			);
+		if (options.highlighter) {
+			if (
+				typeof options.highlighter.plugin !== "function" ||
+				typeof options.highlighter.line !== "function"
+			) {
+				throw new Error(
+					"The `highlighter` option expects the result of `highlighter()` from `@robino/md/highlight`.",
+				);
+			}
+			this.#highlighter = options.highlighter;
+			plugins.push(options.highlighter.plugin);
 		}
 
 		for (const plugin of plugins) this.use(plugin);
@@ -243,6 +259,7 @@ export class Processor extends MarkdownIt {
 		yaml: string,
 		frontmatterSchema: T,
 	) {
+		const { load } = await import("js-yaml");
 		let result = frontmatterSchema["~standard"].validate(load(yaml));
 		if (result instanceof Promise) result = await result;
 
